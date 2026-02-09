@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Business Mart - India's Best Marketplace</title>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+
+    <style>
+        :root { --olx-blue: #002f34; --olx-teal: #23e5db; --bg-gray: #f2f4f5; }
+        body { margin: 0; font-family: 'Roboto', sans-serif; background: var(--bg-gray); color: var(--olx-blue); }
+        
+        /* Navigation & Search */
+        header { background: #fff; padding: 10px 15px; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .nav-container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+        .logo { font-size: 24px; font-weight: 900; color: var(--olx-blue); text-decoration: none; }
+        .search-container { display: flex; border: 2px solid var(--olx-blue); border-radius: 4px; overflow: hidden; background: #fff; }
+        .search-container input { flex: 1; border: none; padding: 12px; font-size: 15px; outline: none; }
+
+        /* Real-time Category Bar */
+        .cat-bar { background: #fff; border-bottom: 1px solid #ddd; padding: 10px 0; overflow-x: auto; white-space: nowrap; display: flex; gap: 20px; padding-left: 15px; }
+        .cat-item { font-size: 14px; font-weight: 600; cursor: pointer; color: var(--olx-blue); text-transform: uppercase; }
+        .cat-item:hover { color: var(--olx-teal); }
+
+        /* Product Grid */
+        .container { max-width: 1200px; margin: 15px auto; padding: 0 10px; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        @media (min-width: 768px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+        .product-card { background: #fff; border: 1px solid #ccd5d6; border-radius: 4px; overflow: hidden; position: relative; cursor: pointer; }
+        .product-card img { width: 100%; height: 160px; object-fit: cover; }
+        .p-info { padding: 10px; position: relative; }
+        .p-price { font-size: 18px; font-weight: bold; margin-bottom: 5px; }
+        .p-title { font-size: 14px; color: #406367; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .p-location { font-size: 11px; color: #7f9799; margin-top: 10px; border-top: 1px solid #eee; padding-top: 5px; }
+        .fav-icon { position: absolute; top: 10px; right: 10px; font-size: 20px; color: #ff4757; }
+
+        /* Admin UI */
+        .admin-trigger { position: fixed; bottom: 25px; right: 25px; background: var(--olx-blue); color: #fff; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.3); border: none; z-index: 1001; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1002; overflow-y: auto; padding: 20px 0; }
+        .modal-box { background: #fff; width: 90%; max-width: 500px; margin: auto; padding: 25px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .modal-box input, .modal-box textarea, .modal-box select { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .action-btn { width: 100%; padding: 15px; background: var(--olx-blue); color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.3s; }
+        .action-btn:hover { background: #004d40; }
+        .close-btn { float: right; cursor: pointer; font-size: 20px; font-weight: bold; color: #999; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="nav-container">
+        <a href="#" class="logo">BUSINESS MART</a>
+        <div class="search-container">
+            <input type="text" id="searchInput" placeholder="Find Cars, Mobile Phones and more..." onkeyup="handleSearch(this.value)">
+        </div>
+    </div>
+</header>
+
+<div class="cat-bar" id="categoryTabs">
+    </div>
+
+<div class="container">
+    <div class="grid" id="mainPostList">
+        </div>
+</div>
+
+<button class="admin-trigger" onclick="openAdminModal()">🔐</button>
+
+<div class="modal" id="adminModal">
+    <div class="modal-box">
+        <span class="close-btn" onclick="closeAdminModal()">✕</span>
+        
+        <div id="loginSection">
+            <h2 style="text-align:center">Admin Control</h2>
+            <p style="text-align:center; color:#666">Email: jayantakirtania410@gmail.com</p>
+            <input type="password" id="passInput" placeholder="Enter Security Password">
+            <button class="action-btn" onclick="tryLogin()">Login to Dashboard</button>
+        </div>
+
+        <div id="dashboardSection" style="display:none">
+            <h3 style="color:var(--olx-blue)">Manage Advertisements</h3>
+            <select id="pCat"></select>
+            <input id="pTitle" placeholder="Item Name">
+            <input id="pLoc" placeholder="City & State (e.g. Kolkata, WB)">
+            <input id="pPrice" placeholder="Price (₹)">
+            <input type="file" id="pImage" accept="image/*">
+            <textarea id="pDetail" placeholder="Description of the item..." rows="3"></textarea>
+            <button class="action-btn" id="uploadBtn" onclick="publishAd()">Publish Ad Now</button>
+            
+            <hr style="margin:20px 0">
+            <h3>Manage Categories</h3>
+            <div style="display:flex; gap:5px">
+                <input id="newCatName" placeholder="New Category Name" style="margin:0">
+                <button onclick="addCat()" style="background:var(--olx-teal); border:none; padding:10px; border-radius:4px; font-weight:bold; cursor:pointer">ADD</button>
+            </div>
+            <div id="catManagerList" style="margin-top:10px; max-height:150px; overflow-y:auto"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Firebase Initialization
+const config = {
+    apiKey: "AIzaSyBzPB54UFETqwp44RLLG7OCieuBrcLrED8",
+    authDomain: "business-mart-ce95b.firebaseapp.com",
+    databaseURL: "https://business-mart-ce95b-default-rtdb.firebaseio.com",
+    projectId: "business-mart-ce95b",
+    storageBucket: "business-mart-ce95b.appspot.com",
+    messagingSenderId: "170861890839",
+    appId: "1:170861890839:web:0c08c0c7eff0866f533b52"
+};
+firebase.initializeApp(config);
+
+const ADMIN_PASSWORD = "787648255";
+const db = firebase.database();
+const storage = firebase.storage().ref();
+
+let allPosts = {}, allCategories = {}, loggedIn = false;
+
+/* --- Admin Functions --- */
+function openAdminModal() { document.getElementById('adminModal').style.display = 'block'; }
+function closeAdminModal() { document.getElementById('adminModal').style.display = 'none'; }
+
+function tryLogin() {
+    if(document.getElementById('passInput').value === ADMIN_PASSWORD) {
+        loggedIn = true;
+        document.getElementById('loginSection').style.display = 'none';
+        document.getElementById('dashboardSection').style.display = 'block';
+        refreshAdminCatList();
+        renderItems(allPosts);
+    } else {
+        alert("Wrong Password!");
+    }
+}
+
+/* --- Category Engine --- */
+db.ref("categories").on("value", snapshot => {
+    allCategories = snapshot.val() || {};
+    updateCategoriesUI();
+});
+
+function addCat() {
+    let name = document.getElementById('newCatName').value;
+    if(name) db.ref("categories").push({name: name});
+    document.getElementById('newCatName').value = "";
+}
+
+function updateCategoriesUI() {
+    const tabArea = document.getElementById('categoryTabs');
+    const selectArea = document.getElementById('pCat');
+    const adminArea = document.getElementById('catManagerList');
+    
+    tabArea.innerHTML = `<div class="cat-item" onclick="renderItems(allPosts)">ALL</div>`;
+    selectArea.innerHTML = "";
+    adminArea.innerHTML = "";
+
+    for(let id in allCategories) {
+        let n = allCategories[id].name;
+        tabArea.innerHTML += `<div class="cat-item" onclick="filterByCategory('${n}')">${n}</div>`;
+        selectArea.innerHTML += `<option>${n}</option>`;
+        adminArea.innerHTML += `<div style="display:flex; justify-content:space-between; padding:5px; border-bottom:1px solid #eee">
+            <span>${n}</span>
+            <span style="color:red; cursor:pointer" onclick="db.ref('categories/${id}').remove()">Delete</span>
+        </div>`;
+    }
+}
+
+/* --- Post Engine --- */
+db.ref("posts").on("value", snapshot => {
+    allPosts = snapshot.val() || {};
+    renderItems(allPosts);
+});
+
+async function publishAd() {
+    const btn = document.getElementById('uploadBtn');
+    const file = document.getElementById('pImage').files[0];
+    if(!file) return alert("Select an image first!");
+
+    btn.innerText = "Uploading Ad...";
+    btn.disabled = true;
+
+    try {
+        const snap = await storage.child("ads/" + Date.now()).put(file);
+        const url = await snap.ref.getDownloadURL();
+
+        await db.ref("posts").push({
+            category: document.getElementById('pCat').value,
+            title: document.getElementById('pTitle').value,
+            location: document.getElementById('pLoc').value,
+            price: document.getElementById('pPrice').value,
+            details: document.getElementById('pDetail').value,
+            img: url,
+            time: Date.now()
+        });
+
+        alert("Success! Ad is live in India.");
+        closeAdminModal();
+    } catch(e) {
+        alert("Error: " + e.message);
+    } finally {
+        btn.innerText = "Publish Ad Now";
+        btn.disabled = false;
+    }
+}
+
+function renderItems(data) {
+    const list = document.getElementById('mainPostList');
+    list.innerHTML = "";
+    
+    const keys = Object.keys(data).reverse(); // Newest first
+
+    keys.forEach(id => {
+        let p = data[id];
+        list.innerHTML += `
+            <div class="product-card">
+                <span class="fav-icon">♡</span>
+                <img src="${p.img}" loading="lazy">
+                <div class="p-info">
+                    <div class="p-price">₹ ${p.price}</div>
+                    <div class="p-title">${p.title}</div>
+                    <div class="p-location">${p.location}</div>
+                    ${loggedIn ? `<button onclick="deletePost('${id}')" style="margin-top:10px; color:red; border:none; background:none; cursor:pointer">Remove Ad</button>` : ""}
+                </div>
+            </div>`;
+    });
+}
+
+function deletePost(id) {
+    if(confirm("Delete this Ad?")) db.ref("posts").child(id).remove();
+}
+
+/* --- Filtering & Search --- */
+function filterByCategory(cat) {
+    let filtered = {};
+    for(let i in allPosts) if(allPosts[i].category === cat) filtered[i] = allPosts[i];
+    renderItems(filtered);
+}
+
+function handleSearch(val) {
+    let k = val.toLowerCase();
+    let filtered = {};
+    for(let i in allPosts) {
+        if(allPosts[i].title.toLowerCase().includes(k) || allPosts[i].location.toLowerCase().includes(k)) {
+            filtered[i] = allPosts[i];
+        }
+    }
+    renderItems(filtered);
+}
+</script>
+
+</body>
+</html>
+
